@@ -1,0 +1,32 @@
+# ===== 密钥与本地配置（绝不提交）=====
+config.yaml
+.craftcode/config.yaml
+*.local.yaml
+
+# ===== 运行时生成物（含私有 API 地址/会话内容）=====
+.craftcode/debug.log
+.craftcode/sessions/
+.craftcode/memory/
+.craftcode/.consolidate-lock
+
+# ===== 开发备份文件 =====
+*.bak
+
+# ===== Python =====
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+dist/
+build/
+
+# ===== IDE =====
+.idea/
+.vscode/
+.claude/
+CLAUDE.md
+
+# ===== Playwright 快照与日志 =====
+example-com-snapshot.md
+example-*.md
+.playwright-mcp/
