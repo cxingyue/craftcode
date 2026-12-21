@@ -2,7 +2,7 @@
 
 # CraftCode
 
-**A terminal AI coding assistant — built from scratch, observable by design.**
+**从零实现的终端 AI 编程助手 —— 每一步都可见。**
 
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -12,64 +12,107 @@
 
 ---
 
-## Why CraftCode
+## 为什么做 CraftCode
 
-Most coding agents are black boxes. CraftCode is built the other way around: every decision the agent makes — a tool call, a permission check, a reasoning step, a token count — is emitted as a structured event and streamed to a browser console in real time. You don't just talk to the agent, you **watch it think and work**.
+大多数编程 Agent 是黑盒：你只看到最终答案，看不到它做了什么决定。CraftCode 反过来设计——Agent 的每一次工具调用、每一次权限检查、每一步推理、每一个 token 计数，都会作为结构化事件实时推送到浏览器控制台。你不只是在跟 Agent 对话，而是**看着它思考和干活**。
 
-It is a clean-room implementation of the core machinery behind modern terminal coding agents, written to be read, modified, and understood.
+这是对现代终端编程 Agent 核心机制的干净实现，代码以"可读、可改、可懂"为目标，而不是堆砌功能。
 
-## Highlights
+## 能力一览
 
-| Capability | What it does |
+| 能力 | 说明 |
 | :--- | :--- |
-| **Agent Loop** | Streaming LLM output, tool-call parsing, parallel tool execution, retry & recovery, session persistence |
-| **Tool System** | File read/write/edit, Bash, Grep/Glob, diff, task & team tools — all behind one registry |
-| **Layered Permissions** | Rule matching → dangerous-command detection → mode policy → interactive approval → sandbox execution |
-| **MCP Ecosystem** | stdio / HTTP / WebSocket transport, on-demand tool loading to keep context lean |
-| **Context & Memory** | Automatic compaction, cross-session memory extraction, recall and consolidation |
-| **Skills & Hooks** | Reusable `SKILL.md` packages and lifecycle hooks for automation |
-| **Subagents & Teams** | Task delegation, team coordination, shared task lists and mailbox messaging |
-| **Git Worktree** | Isolated parallel development across independent worktrees |
-| **Live Web Console** | Browser UI that visualizes every internal event as it happens |
+| **Agent 主循环** | 流式输出、工具调用解析、并行执行、重试与恢复、会话持久化 |
+| **工具系统** | 文件读写改、Bash、Grep/Glob、diff、任务与团队工具，统一注册表管理 |
+| **五层权限** | 规则匹配 → 危险命令检测 → 模式策略 → 交互确认 → 沙箱执行 |
+| **MCP 生态** | stdio / HTTP / WebSocket 三种传输，按需加载工具以压缩上下文 |
+| **上下文与记忆** | 自动压缩、跨会话记忆提取、按需召回与定期整理 |
+| **技能与钩子** | 可复用的 `SKILL.md` 技能包与生命周期钩子 |
+| **子代理与团队** | 任务委派、团队协同、共享任务列表与信箱通信 |
+| **Git Worktree** | 独立 worktree 中的并行隔离开发 |
+| **实时 Web 控制台** | 浏览器里实时可视化每一个内部事件 |
 
-## Architecture
+## 架构
+
+CraftCode 分为七层：两种入口共享同一个 Agent 主循环；主循环协调协议适配、上下文记忆与能力模块；所有工具调用经过权限与沙箱；全过程以事件流输出，终端与浏览器双端可视化。
 
 ```mermaid
 flowchart TB
-    User["User<br/>(Terminal / Web)"]
-
-    subgraph Core["CraftCode Core"]
-        Loop["Agent Loop<br/>stream → parse → execute → repeat"]
-        Client["LLM Client<br/>Anthropic / OpenAI / Compatible"]
-        Conv["Conversation & Context<br/>compaction · persistence"]
+    %% ===== 入口层 =====
+    subgraph ENTRY["① 入口层 · 两种界面共享同一内核"]
+        direction LR
+        CLI["终端界面<br/>app.py · Textual"]
+        WEB["浏览器控制台<br/>remote.py · WebSocket"]
     end
 
-    subgraph Cap["Capabilities"]
-        Tools["Tools<br/>registry · 13 modules"]
-        Perm["Permissions<br/>5-layer defense"]
-        Mem["Memory<br/>extract · recall"]
-        MCP["MCP<br/>stdio / HTTP / WS"]
-        Teams["Subagents · Teams · Worktree"]
-        Skills["Skills · Hooks"]
+    %% ===== 核心循环 =====
+    subgraph CORE["② 核心编排 · agent.py"]
+        direction LR
+        LOOP["Agent 主循环<br/>流式输出 → 工具解析 → 执行 → 重试/回退"]
+        EVENTS["事件归一<br/>StreamText · ToolUse · Usage · TurnComplete"]
     end
 
-    Events["Event Stream<br/>tool_use · permission_request · usage"]
-    UI["Browser Console<br/>live visualization"]
+    %% ===== 协议层 =====
+    subgraph PROTO["③ 协议适配 · client.py"]
+        direction LR
+        PA["Anthropic<br/>Messages"]
+        PB["OpenAI<br/>Responses"]
+        PC["OpenAI<br/>Completions"]
+    end
 
-    User --> Loop
-    Loop <--> Client
-    Loop <--> Conv
-    Loop --> Tools
-    Loop --> Perm
-    Loop --> Mem
-    Loop --> MCP
-    Loop --> Teams
-    Loop --> Skills
-    Loop --> Events
-    Events --> UI
+    %% ===== 上下文与记忆 =====
+    subgraph CTX["④ 上下文与记忆 · 让长任务跑得动"]
+        direction LR
+        CONV["对话管理<br/>conversation.py"]
+        COMPACT["上下文压缩<br/>context/manager.py"]
+        MEM["分层记忆<br/>memory/ · 提取/召回/整理"]
+        REWIND["回退检查点<br/>rewind.py · filehistory/"]
+    end
+
+    %% ===== 能力层 =====
+    subgraph CAP["⑤ 能力模块 · 统一工具注册"]
+        direction LR
+        TOOLS["工具系统<br/>tools/ · 统一注册表"]
+        PERM["五层权限<br/>permissions/"]
+        MCP["MCP 接入<br/>mcp/ · stdio/HTTP/WS"]
+        SKILLS["技能与钩子<br/>skills/ · hooks/"]
+        TEAMS["多代理协同<br/>teams/ · agents/ · worktree/"]
+    end
+
+    %% ===== 执行隔离 =====
+    subgraph SAFE["⑥ 执行隔离 · 默认不越界"]
+        SANDBOX["路径沙箱 sandbox/<br/>工作区外读写拦截 + 危险命令检测"]
+    end
+
+    %% ===== 可观测 =====
+    subgraph OBS["⑦ 可观测输出 · 每一步都是事件"]
+        STREAM["结构化事件流<br/>tool_use · permission_request · thinking · token"]
+        VIEW["终端 / 浏览器 双端实时可视化"]
+    end
+
+    %% ===== 数据流 =====
+    CLI --> LOOP
+    WEB --> LOOP
+    LOOP <--> PROTO
+    LOOP <--> CTX
+    LOOP --> CAP
+    CAP --> SANDBOX
+    LOOP --> EVENTS
+    EVENTS --> STREAM
+    STREAM --> VIEW
+    VIEW -.实时回传.-> WEB
+
+    classDef entry fill:#e8f0fe,stroke:#4285f4,color:#1a1a1a
+    classDef core fill:#fce8e6,stroke:#ea4335,color:#1a1a1a
+    classDef ctx fill:#e6f4ea,stroke:#34a853,color:#1a1a1a
+    classDef safe fill:#fef7e0,stroke:#fbbc04,color:#1a1a1a
+    class CLI,WEB entry
+    class LOOP,EVENTS core
+    class CONV,COMPACT,MEM,REWIND ctx
+    class SANDBOX safe
 ```
 
-## What it looks like
+## 运行效果
 
 ```text
 $ python -m craftcode
@@ -84,16 +127,16 @@ $ python -m craftcode
   12 turns · 3 tools · 4.2s
 ```
 
-Every tool call, permission prompt, and token count is a visible event — the terminal UI and the browser console show the same stream.
+每一次工具调用、权限确认和 token 计数都是可见事件——终端界面和浏览器控制台展示的是同一条事件流。
 
-## Quick Start
+## 快速开始
 
-### Requirements
+### 环境要求
 
 - Python **3.11+**
-- An LLM provider using the Anthropic or OpenAI protocol (or any OpenAI-compatible gateway)
+- 一个 Anthropic 或 OpenAI 协议的 LLM 服务（或任意 OpenAI 兼容网关）
 
-### Install
+### 安装
 
 ```bash
 git clone https://github.com/cxingyue/craftcode.git
@@ -101,7 +144,7 @@ cd craftcode
 python -m pip install -e .
 ```
 
-### Configure
+### 配置
 
 ```bash
 cp .craftcode/config.yaml.example .craftcode/config.yaml
@@ -120,76 +163,78 @@ permission_mode: default
 mcp_servers: []
 ```
 
-> `.craftcode/config.yaml` is git-ignored. Never commit real credentials.
+> `.craftcode/config.yaml` 已被 git 忽略，切勿提交真实密钥。
 
-### Run
+### 运行
 
 ```bash
-# Terminal UI
+# 终端界面
 python -m craftcode
 
-# Browser console with live event visualization
+# 浏览器控制台（实时事件可视化）
 python -m craftcode --remote --workdir /path/to/your/workspace
-# open http://localhost:18888
+# 打开 http://localhost:18888
 ```
 
-`--workdir` sets the agent's workspace (where it may read/write files). It defaults to the current directory. The agent is sandboxed to this directory — on Windows the launcher uses a dedicated `craftcode-workspace` folder so your project code and personal files stay untouched.
+`--workdir` 指定 Agent 的工作区（允许读写文件的范围），默认是当前目录。Agent 被沙箱限制在该目录内——Windows 上的启动器使用独立的 `craftcode-workspace` 目录，避免碰到你的项目代码和个人文件。
 
-The web console renders each internal event as an expandable card — tool arguments and results, permission dialogs you can approve or deny, thinking blocks, and a filterable raw event log with latency and token metrics. It also provides:
+Web 控制台把每个内部事件渲染成可展开的卡片——工具参数与结果、可批准或拒绝的权限对话框、思考块，以及可筛选的原始事件日志（含耗时和 token 指标）。此外还提供：
 
-- **Workspace switcher** — click the working-directory label to change where the agent operates; the path sandbox moves with it.
-- **Access modes** — default (ask before writes/commands), accept edits (auto-approve file writes), plan (read-only), and full access (all allowed, use with care).
-- **Persistent sessions** — conversations are saved to `.craftcode/sessions/`; the sidebar lists past sessions and lets you resume or delete them.
-- **Stop button** — interrupt a running task at any time.
+- **工作区切换** —— 点击工作目录标签即可改变 Agent 的操作范围，路径沙箱随之移动。
+- **访问模式** —— 默认（写文件和执行命令前询问）、接受编辑（写文件免确认）、计划模式（只读出方案）、完全访问（全部放行，慎用）。
+- **会话持久化** —— 对话保存在 `.craftcode/sessions/`，侧栏可列出、恢复或删除历史会话。
+- **停止按钮** —— 随时中断正在运行的任务。
 
-Markdown in assistant replies (headings, bold, lists, code blocks, tables) is rendered natively.
+助手回复中的 Markdown（标题、加粗、列表、代码块、表格）会被原生渲染。
 
-## Project Layout
+## 目录结构
 
 ```
 craftcode/
-├── tools/          tool implementations & registry
-├── commands/       slash command framework & handlers
-├── teams/          multi-agent coordination & mailbox
-├── agents/         subagent loader & task management
-├── worktree/       git worktree isolation
-├── skills/         skill loading & execution
-├── permissions/    layered permission checks
-├── memory/         cross-session memory
-├── mcp/            MCP client & tool adapters
-├── hooks/          lifecycle hooks
-├── sandbox/        bubblewrap / seatbelt sandboxes
-├── agent.py        agent loop & event types
-├── client.py       LLM clients (Anthropic / OpenAI / compatible)
-├── remote.py       WebSocket bridge for the web console
-└── app.py          Textual terminal UI
-tests/              pytest suite
-.craftcode/         config template & built-in skills
+├── tools/          # 工具实现与注册表
+├── commands/       # 斜杠命令框架与处理器
+├── teams/          # 多代理协同与信箱
+├── agents/         # 子代理加载与任务管理
+├── worktree/       # Git worktree 隔离
+├── skills/         # 技能加载与执行
+├── permissions/    # 五层权限检查
+├── memory/         # 跨会话记忆
+├── mcp/            # MCP 客户端与工具适配
+├── hooks/          # 生命周期钩子
+├── sandbox/        # bubblewrap / seatbelt 沙箱
+├── context/        # 上下文压缩
+├── filehistory/    # 回退检查点
+├── agent.py        # Agent 主循环与事件类型
+├── client.py       # LLM 客户端（Anthropic / OpenAI / 兼容）
+├── remote.py       # Web 控制台的 WebSocket 桥接
+└── app.py          # Textual 终端界面
+tests/              # pytest 测试套件
+.craftcode/         # 配置模板与内置技能
 ```
 
-## Tests
+## 测试
 
 ```bash
 python -m pytest -q
 ```
 
-## Boundaries
+## 边界
 
-This is a personal engineering project for learning and demonstration, not a production service. It focuses on the agent loop, tool orchestration, context/memory management, and observability. It does not ship a web backend, user accounts, billing, or a hosted API.
+这是一个用于学习和展示的个人工程项目，不是生产服务。它聚焦于 Agent 主循环、工具编排、上下文与记忆管理，以及可观测性；不包含 Web 后端、用户账户、计费或托管 API。
 
-## Security
+## 安全
 
-- API keys stay in `.craftcode/config.yaml`, which is git-ignored — never commit real credentials.
-- File and shell tools run behind a path sandbox; writes outside the workspace are blocked or require approval.
-- Dangerous commands (recursive force-delete, disk formatting, piping remote scripts to a shell) are rejected before execution.
-- Four permission modes are available, from asking on every write to full access. Use full access only in a disposable workspace.
+- API 密钥保存在 `.craftcode/config.yaml`，该文件已被 git 忽略——切勿提交真实凭据。
+- 文件与 Shell 工具运行在路径沙箱之后；工作区外的写入会被拦截或需要确认。
+- 危险命令（递归强制删除、磁盘格式化、把远程脚本管道给 Shell）在执行前会被拒绝。
+- 提供四种权限模式，从每次写入都询问到完全访问；完全访问请只在一次性工作区中使用。
 
-## License
+## 许可证
 
-MIT — see [LICENSE](LICENSE).
+MIT —— 见 [LICENSE](LICENSE)。
 
 <div align="center">
 
-Built from scratch by **陈星月 (cxingyue)**
+由 **陈星月 (cxingyue)** 从零构建
 
 </div>
