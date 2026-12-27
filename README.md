@@ -36,84 +36,102 @@
 | **技能系统** | 项目级 / 用户级 `SKILL.md`、GitHub / skills.sh 链接安装、`/<skill>` 命令、启用 / 禁用 |
 | **过程与回答分离** | 思考 / 过程说明 / 最终回答分类清洗，实时流与历史回放一致 |
 
+## 界面预览
+
+<div align="center">
+  <img src="docs/screenshots/web-home.png" alt="新对话：工作区选择与空状态引导" width="760">
+  <br>
+  <sub>新对话：工作目录选择、空状态引导</sub>
+</div>
+
+<div align="center">
+  <img src="docs/screenshots/web-chat-bugfix.png" alt="对话：过程折叠、回答与已编辑文件卡片" width="760">
+  <br>
+  <sub>对话：思考与执行过程折叠、回答正文、已编辑文件卡片</sub>
+</div>
+
+<div align="center">
+  <img src="docs/screenshots/web-trajectory.png" alt="轨迹视图：时间线、结构化行与工具详情" width="760">
+  <br>
+  <sub>轨迹：时长时间线、用户 / 上下文 / 助手 / 工具结构化行、详情面板</sub>
+</div>
+
+<div align="center">
+  <img src="docs/screenshots/web-raw-events.png" alt="原始事件流：按轮分组与事件筛选" width="760">
+  <br>
+  <sub>原始事件流：按轮分组、类型筛选、JSON 展开</sub>
+</div>
+
 ## 架构
 
-CraftCode 分为七层：两种入口共享同一个 Agent 主循环；主循环协调协议适配、上下文记忆与能力模块；所有工具调用经过权限与沙箱；全过程以事件流输出，终端与浏览器双端可视化。
+CraftCode 分为入口、核心编排、支撑模块、输出与持久化四层。用户在终端或浏览器输入消息后，Agent 主循环组装上下文并流式调用模型；模型返回文本或工具调用，工具经过权限与沙箱检查后执行，结果回填历史进入下一轮，直到模型不再调用工具。全过程以结构化事件实时推送给终端与浏览器，同时落盘到会话文件。
 
 ```mermaid
 flowchart TB
-    %% ===== 入口层 =====
-    subgraph ENTRY["① 入口层 · 两种界面共享同一内核"]
+    subgraph UI["① 入口层"]
         direction LR
         CLI["终端界面<br/>app.py · Textual"]
         WEB["浏览器控制台<br/>remote.py · WebSocket"]
     end
 
-    %% ===== 核心循环 =====
     subgraph CORE["② 核心编排 · agent.py"]
+        direction TB
+        PROMPT["组装上下文<br/>system prompt + 历史 + 记忆"]
+        CALL["调用模型（流式）"]
+        PARSE{"有工具调用？"}
+        EXEC["执行工具"]
+        DONE["本轮结束 · LoopComplete"]
+        PROMPT --> CALL --> PARSE
+        PARSE -->|"是"| EXEC
+        EXEC -->|"结果回填，进入下一轮"| PROMPT
+        PARSE -->|"否"| DONE
+    end
+
+    subgraph SUPPORT["③ 支撑模块"]
         direction LR
-        LOOP["Agent 主循环<br/>流式输出 → 工具解析 → 执行 → 重试/回退"]
-        EVENTS["事件归一<br/>StreamText · ToolUse · Usage · TurnComplete"]
+        LLM["协议适配 · client.py<br/>Anthropic / OpenAI / 兼容"]
+        CTX["上下文与记忆<br/>conversation · compact<br/>memory · rewind"]
+        TOOLS["工具系统 · tools/<br/>统一注册表"]
+        PERM["权限与沙箱<br/>permissions/ + sandbox/<br/>规则 → 危险检测 → 确认"]
+        EXT["扩展能力<br/>mcp/ · skills/ · hooks/<br/>teams/ · worktree/"]
     end
 
-    %% ===== 协议层 =====
-    subgraph PROTO["③ 协议适配 · client.py"]
+    subgraph OUT["④ 输出与持久化"]
         direction LR
-        PA["Anthropic<br/>Messages"]
-        PB["OpenAI<br/>Responses"]
-        PC["OpenAI<br/>Completions"]
+        EVT["结构化事件流<br/>stream_text · tool_use<br/>permission_request · loop_complete"]
+        VIEW["终端 / 浏览器渲染<br/>对话 · 轨迹 · 原始事件流"]
+        SAVE["会话落盘<br/>sessions/*.jsonl<br/>*.events.jsonl"]
     end
 
-    %% ===== 上下文与记忆 =====
-    subgraph CTX["④ 上下文与记忆 · 让长任务跑得动"]
-        direction LR
-        CONV["对话管理<br/>conversation.py"]
-        COMPACT["上下文压缩<br/>context/manager.py"]
-        MEM["分层记忆<br/>memory/ · 提取/召回/整理"]
-        REWIND["回退检查点<br/>rewind.py · filehistory/"]
-    end
+    CLI -->|"用户消息"| PROMPT
+    WEB -->|"用户消息"| PROMPT
+    CALL <-->|"请求 / 流式响应"| LLM
+    PROMPT <-->|"读写历史"| CTX
+    EXEC -->|"每次调用都经过"| TOOLS
+    TOOLS --> PERM
+    EXEC -.->|"按需加载"| EXT
+    CORE -->|"实时事件"| EVT
+    EVT --> VIEW
+    VIEW -.->|"WebSocket 推送"| WEB
+    DONE --> SAVE
+    SAVE -.->|"恢复 / 回放"| CTX
 
-    %% ===== 能力层 =====
-    subgraph CAP["⑤ 能力模块 · 统一工具注册"]
-        direction LR
-        TOOLS["工具系统<br/>tools/ · 统一注册表"]
-        PERM["五层权限<br/>permissions/"]
-        MCP["MCP 接入<br/>mcp/ · stdio/HTTP/WS"]
-        SKILLS["技能与钩子<br/>skills/ · hooks/"]
-        TEAMS["多代理协同<br/>teams/ · agents/ · worktree/"]
-    end
-
-    %% ===== 执行隔离 =====
-    subgraph SAFE["⑥ 执行隔离 · 默认不越界"]
-        SANDBOX["路径沙箱 sandbox/<br/>工作区外读写拦截 + 危险命令检测"]
-    end
-
-    %% ===== 可观测 =====
-    subgraph OBS["⑦ 可观测输出 · 每一步都是事件"]
-        STREAM["结构化事件流<br/>tool_use · permission_request · thinking · token"]
-        VIEW["终端 / 浏览器 双端实时可视化"]
-    end
-
-    %% ===== 数据流 =====
-    CLI --> LOOP
-    WEB --> LOOP
-    LOOP <--> PROTO
-    LOOP <--> CTX
-    LOOP --> CAP
-    CAP --> SANDBOX
-    LOOP --> EVENTS
-    EVENTS --> STREAM
-    STREAM --> VIEW
-    VIEW -.实时回传.-> WEB
+    style UI fill:#f5f8ff,stroke:#c6d7f7,color:#1a1a1a
+    style CORE fill:#fff6f5,stroke:#f3c9c4,color:#1a1a1a
+    style SUPPORT fill:#f4fbf6,stroke:#c9e8d1,color:#1a1a1a
+    style OUT fill:#fffaf0,stroke:#f0dfb5,color:#1a1a1a
 
     classDef entry fill:#e8f0fe,stroke:#4285f4,color:#1a1a1a
     classDef core fill:#fce8e6,stroke:#ea4335,color:#1a1a1a
-    classDef ctx fill:#e6f4ea,stroke:#34a853,color:#1a1a1a
-    classDef safe fill:#fef7e0,stroke:#fbbc04,color:#1a1a1a
+    classDef decision fill:#fff,stroke:#ea4335,color:#1a1a1a
+    classDef support fill:#e6f4ea,stroke:#34a853,color:#1a1a1a
+    classDef out fill:#fef7e0,stroke:#fbbc04,color:#1a1a1a
+
     class CLI,WEB entry
-    class LOOP,EVENTS core
-    class CONV,COMPACT,MEM,REWIND ctx
-    class SANDBOX safe
+    class PROMPT,CALL,EXEC,DONE core
+    class PARSE decision
+    class LLM,CTX,TOOLS,PERM,EXT support
+    class EVT,VIEW,SAVE out
 ```
 
 ## 运行效果
@@ -132,27 +150,6 @@ $ python -m craftcode
 ```
 
 每一次工具调用、权限确认和 token 计数都是可见事件——终端界面和浏览器控制台展示的是同一条事件流。
-
-## 界面预览
-
-<table>
-<tr>
-<td width="50%"><img src="docs/screenshots/web-home.png" alt="新对话：工作区选择与空状态引导"></td>
-<td width="50%"><img src="docs/screenshots/web-chat-bugfix.png" alt="对话：过程折叠、回答与已编辑文件卡片"></td>
-</tr>
-<tr>
-<td align="center"><sub>新对话：工作目录选择、空状态引导</sub></td>
-<td align="center"><sub>对话：思考与执行过程折叠、回答正文、已编辑文件卡片</sub></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/screenshots/web-trajectory.png" alt="轨迹视图：时间线、结构化行与工具详情"></td>
-<td width="50%"><img src="docs/screenshots/web-raw-events.png" alt="原始事件流：按轮分组与事件筛选"></td>
-</tr>
-<tr>
-<td align="center"><sub>轨迹：时长时间线、用户 / 上下文 / 助手 / 工具结构化行、详情面板</sub></td>
-<td align="center"><sub>原始事件流：按轮分组、类型筛选、JSON 展开</sub></td>
-</tr>
-</table>
 
 ## 快速开始
 
@@ -250,13 +247,8 @@ tests/              # pytest 测试套件
 python -m pytest -q
 ```
 
-## 边界
-
-这是一个用于学习和展示的个人工程项目，不是生产服务。它聚焦于 Agent 主循环、工具编排、上下文与记忆管理，以及可观测性；不包含 Web 后端、用户账户、计费或托管 API。
-
 ## 安全
 
-- API 密钥保存在 `.craftcode/config.yaml`，该文件已被 git 忽略——切勿提交真实凭据。
 - 文件与 Shell 工具运行在路径沙箱之后；工作区外的写入会被拦截或需要确认。
 - 危险命令（递归强制删除、磁盘格式化、把远程脚本管道给 Shell）在执行前会被拒绝。
 - 提供四种权限模式，从每次写入都询问到完全访问；完全访问请只在一次性工作区中使用。
