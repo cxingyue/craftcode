@@ -62,6 +62,18 @@ def main() -> None:
         default=None,
         help="Agent workspace directory (remote mode). Defaults to the current directory.",
     )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=18888,
+        help="Port for remote mode (default: 18888).",
+    )
+    parser.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="Bind address for remote mode (default: 127.0.0.1, local only; "
+        "use 0.0.0.0 to expose on LAN).",
+    )
     args = parser.parse_args()
 
     try:
@@ -96,6 +108,8 @@ def main() -> None:
             hook_engine=hook_engine,
             config=config,
             initial_workdir=args.workdir,
+            port=args.port,
+            addr=args.host,
         )
         asyncio.run(server.run())
         return

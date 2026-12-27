@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, Field
 
-from craftcode.tools.base import Tool, ToolResult
+from craftcode.tools.base import FileChange, Tool, ToolResult
 
 if TYPE_CHECKING:
     from craftcode.tools.file_state_cache import FileStateCache
@@ -44,6 +44,15 @@ class WriteFile(Tool):
             if not ok:
                 return ToolResult(output=err_msg, is_error=True)
 
+        # 记录写入前的内容，供远程界面生成本次编辑的 diff（新建文件时为空）
+        is_new = not path.exists()
+        old_content = ""
+        if not is_new:
+            try:
+                old_content = path.read_text(encoding="utf-8")
+            except Exception:
+                old_content = ""
+
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(params.content, encoding="utf-8")
@@ -51,4 +60,12 @@ class WriteFile(Tool):
                 self._state_cache.update(str(path.resolve()))
         except Exception as e:
             return ToolResult(output=f"Error writing file: {e}", is_error=True)
-        return ToolResult(output=f"Successfully wrote to {params.file_path}")
+        return ToolResult(
+            output=f"Successfully wrote to {params.file_path}",
+            file_change=FileChange(
+                path=str(path.resolve()),
+                old_content=old_content,
+                new_content=params.content,
+                is_new=is_new,
+            ),
+        )

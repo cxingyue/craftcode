@@ -37,9 +37,10 @@ class TestMessagesToHistory:
             Message(role="user", content="Current working directory: E:\\test\nOS: Windows"),
         ]
         history = RemoteServer._messages_to_history(msgs)
+        # 同一轮里连续多条 assistant 消息时，只保留最后一条作为回答（中间轮次是
+        # 模型的思考/工具轮次文字，回放时由事件流还原进「思考与执行过程」）
         assert history == [
             {"role": "user", "content": "hello"},
-            {"role": "assistant", "content": "world"},
             {"role": "assistant", "content": "part1 part2"},
         ]
 

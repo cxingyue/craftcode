@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 from contextlib import AsyncExitStack
@@ -42,6 +43,7 @@ class MCPClient:
         if self._alive:
             return
 
+        self._owner_task = asyncio.current_task()
         self._stack = AsyncExitStack()
         await self._stack.__aenter__()
 
@@ -115,6 +117,21 @@ class MCPClient:
     async def close(self) -> None:
         self._alive = False
         self._session = None
+        # anyio 的 cancel scope 必须在创建它的同一个 asyncio 任务里退出：
+        # 从别的任务里调 close() 会触发 "Attempted to exit cancel scope in a
+        # different task" 并连带取消原任务（严重时直接把服务主任务干掉）。
+        # 这种情况下跳过栈清理，只丢弃引用（子进程随父进程退出回收）。
+        owner = getattr(self, "_owner_task", None)
+        try:
+            current = asyncio.current_task()
+        except RuntimeError:
+            current = None
+        if owner is not None and current is not None and owner is not current:
+            logger.debug(
+                "MCP server '%s' closed from a different task; skip stack cleanup", self.name
+            )
+            self._stack = None
+            return
         await self._cleanup_stack()
 
     async def _cleanup_stack(self) -> None:

@@ -27,9 +27,14 @@ class SkillLoader:
         self._skills: dict[str, SkillDef] = {}
         self._cache: dict[str, SkillDef] = {}
         self._dir_mod_times: dict[str, float] = {}
+        self._disabled: set[str] = set()
+        self._errors: list[dict[str, str]] = []
 
 
-    def load_all(self) -> dict[str, SkillDef]:
+    def load_all(self, disabled: set[str] | None = None) -> dict[str, SkillDef]:
+        if disabled is not None:
+            self._disabled = set(disabled)
+        self._errors = []
         seen: dict[str, SkillDef] = {}
 
         for skill in self._scan_directory(self._project_dir, "project"):
@@ -78,6 +83,12 @@ class SkillLoader:
                         results.append(skill)
             except SkillParseError as e:
                 log.warning("Skipping %s skill '%s': %s", source, entry.name, e)
+                self._errors.append({
+                    "name": entry.name,
+                    "source": source,
+                    "path": str(entry),
+                    "error": str(e),
+                })
 
         return results
 
@@ -161,7 +172,23 @@ class SkillLoader:
         return skill
 
     def get_catalog(self) -> list[tuple[str, str]]:
-        return [(s.name, s.description) for s in self._skills.values()]
+        """进入模型系统提示的技能目录（跳过被禁用的技能）。"""
+        return [
+            (s.name, s.description)
+            for s in self._skills.values()
+            if s.name not in self._disabled
+        ]
+
+    def is_disabled(self, name: str) -> bool:
+        return name in self._disabled
+
+    def list_errors(self) -> list[dict[str, str]]:
+        """解析失败被跳过的技能文件及原因（供界面展示）。"""
+        return list(self._errors)
+
+    def all_skills(self) -> list[SkillDef]:
+        """全部已解析的技能（含被禁用的），用于界面管理。"""
+        return list(self._skills.values())
 
     def needs_reload(self) -> bool:
         """skill 目录的 modtime 变化说明有新增或删除的 skill。"""
@@ -191,8 +218,8 @@ class SkillLoader:
             except OSError:
                 self._dir_mod_times[d] = 0.0
 
-    def reload(self) -> dict[str, SkillDef]:
-        return self.load_all()
+    def reload(self, disabled: set[str] | None = None) -> dict[str, SkillDef]:
+        return self.load_all(disabled=disabled)
 
 
     def get_source_label(self, name: str) -> str:

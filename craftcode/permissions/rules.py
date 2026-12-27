@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass
 from fnmatch import fnmatch
@@ -56,6 +57,41 @@ def extract_content(tool_name: str, arguments: dict[str, Any]) -> str:
     if field is None:
         return ""
     return str(arguments.get(field, ""))
+
+
+def load_rule_entries(path: Path | None) -> list[dict[str, str]]:
+    """读取规则文件里的原始条目（[{rule, effect}]），供界面展示与编辑。"""
+    if path is None or not path.is_file():
+        return []
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (yaml.YAMLError, OSError):
+        return []
+    if not isinstance(raw, list):
+        return []
+    entries: list[dict[str, str]] = []
+    for entry in raw:
+        if not isinstance(entry, dict):
+            continue
+        rule_str = entry.get("rule", "")
+        effect = entry.get("effect", "")
+        if not isinstance(rule_str, str) or effect not in ("allow", "deny", "ask"):
+            continue
+        try:
+            parse_rule(rule_str, effect)
+        except ValueError:
+            continue
+        entries.append({"rule": rule_str.strip(), "effect": effect})
+    return entries
+
+
+def save_rule_entries(path: Path, entries: list[dict[str, str]]) -> None:
+    """把规则条目原子写回 yaml 文件（保留原有条目，仅做增删改）。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = [{"rule": e["rule"], "effect": e["effect"]} for e in entries]
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    os.replace(tmp, path)
 
 
 def _load_rules_file(path: Path) -> list[Rule]:

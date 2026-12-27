@@ -89,6 +89,8 @@ class ToolResultEvent:
     output: str
     is_error: bool
     elapsed: float
+    # 写文件类工具成功后的变更信息（FileChange），远程界面用来统计本轮编辑的文件
+    file_change: Any = None
 
 
 @dataclass
@@ -722,6 +724,7 @@ class Agent:
                     output=br.result.output,
                     is_error=br.result.is_error,
                     elapsed=br.elapsed,
+                    file_change=br.result.file_change,
                 )
 
             # 需要交互式权限确认的工具，在流结束后顺序执行
@@ -755,6 +758,7 @@ class Agent:
                     output=result.output,
                     is_error=result.is_error,
                     elapsed=elapsed,
+                    file_change=result.file_change,
                 )
 
             exit_plan_called = any(

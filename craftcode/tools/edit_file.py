@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, Field
 
-from craftcode.tools.base import Tool, ToolResult
+from craftcode.tools.base import FileChange, Tool, ToolResult
 from craftcode.tools.diff import build_diff
 
 if TYPE_CHECKING:
@@ -77,4 +77,11 @@ class EditFile(Tool):
             f"Updated {params.file_path} with {diff.additions} {addition_word} "
             f"and {diff.removals} {removal_word}"
         )
-        return ToolResult(output=f"{summary}\n{diff.text}")
+        return ToolResult(
+            output=f"{summary}\n{diff.text}",
+            file_change=FileChange(
+                path=str(path.resolve()),
+                old_content=content,
+                new_content=new_content,
+            ),
+        )

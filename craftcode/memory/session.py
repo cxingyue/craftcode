@@ -236,6 +236,27 @@ RESUME_SUMMARY_PREFIX = (
 )
 
 
+def records_to_messages_with_ts(records: list[SessionRecord]) -> tuple[list[Message], list[float]]:
+    """把落盘记录还原成内存中的对话消息，并返回与每条消息对齐的时间戳（epoch 秒）。"""
+    messages: list[Message] = []
+    timestamps: list[float] = []
+    for record in records:
+        if record.is_compact_boundary():
+            summary, keep_messages = parse_compact_boundary(record)
+            ts = record.timestamp.timestamp()
+            messages.append(Message(role="user", content=RESUME_SUMMARY_PREFIX + summary))
+            timestamps.append(ts)
+            for km in keep_messages:
+                messages.append(km)
+                timestamps.append(ts)
+            continue
+        if record.role not in ("user", "assistant"):
+            continue
+        messages.append(record.to_message())
+        timestamps.append(record.timestamp.timestamp())
+    return messages, timestamps
+
+
 def records_to_messages(records: list[SessionRecord]) -> list[Message]:
     """把落盘记录还原成内存中的对话消息。
 
@@ -243,17 +264,7 @@ def records_to_messages(records: list[SessionRecord]) -> list[Message]:
     原样保留的 keep 尾部」。恢复出来的历史可能含中断留下的悬空 tool_use，交由发
     请求前的 ensure_tool_pairing 统一补齐，这里不做截断。
     """
-    messages: list[Message] = []
-    for record in records:
-        if record.is_compact_boundary():
-            summary, keep_messages = parse_compact_boundary(record)
-            messages.append(Message(role="user", content=RESUME_SUMMARY_PREFIX + summary))
-            messages.extend(keep_messages)
-            continue
-        if record.role not in ("user", "assistant"):
-            continue
-        messages.append(record.to_message())
-    return messages
+    return records_to_messages_with_ts(records)[0]
 
 
 # ---------------------------------------------------------------------------
@@ -298,7 +309,7 @@ class SessionMeta:
                 created_at=datetime.fromisoformat(data["created_at"]),
                 last_active=datetime.fromisoformat(data["last_active"]),
             )
-        except (json.JSONDecodeError, KeyError, ValueError):
+        except (OSError, json.JSONDecodeError, KeyError, ValueError):
             return None
 
 
@@ -368,6 +379,8 @@ class ResumeResult:
     session: Session
     messages: list[Message]
     last_active: datetime
+    # 与 messages 一一对应的消息时间戳（epoch 秒），供前端回放时显示完成时间
+    timestamps: list[float] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -480,7 +493,7 @@ class SessionManager:
         if last_boundary >= 0:
             records = records[last_boundary:]
 
-        messages = records_to_messages(records)
+        messages, timestamps = records_to_messages_with_ts(records)
 
         file = open(jsonl_path, "a", encoding="utf-8")  # noqa: SIM115
         session = Session(
@@ -494,6 +507,7 @@ class SessionManager:
             session=session,
             messages=messages,
             last_active=meta.last_active,
+            timestamps=timestamps,
         )
 
     def delete(self, session_id: str) -> bool:

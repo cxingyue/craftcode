@@ -33,6 +33,20 @@ class ToolRegistry:
     def get(self, name: str) -> Tool | None:
         return self._tools.get(name)
 
+    def unregister(self, name: str) -> bool:
+        """移除一个已注册的工具（MCP 配置热重载时用）。返回它原本是否存在。"""
+        existed = self._tools.pop(name, None) is not None
+        self._disabled.discard(name)
+        self._discovered.discard(name)
+        return existed
+
+    def unregister_prefix(self, prefix: str) -> int:
+        """移除所有以 prefix 开头的工具（按 MCP 服务器前缀清理），返回移除数量。"""
+        names = [n for n in self._tools if n.startswith(prefix)]
+        for n in names:
+            self.unregister(n)
+        return len(names)
+
 
     def is_enabled(self, name: str) -> bool:
         return name in self._tools and name not in self._disabled

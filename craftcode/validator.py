@@ -87,6 +87,12 @@ def validate_providers(raw_providers: list) -> list[dict]:
                 f"Provider #{i + 1}: max_output_tokens must be a non-negative integer"
             )
 
+        models = entry.get("models", [])
+        if models is None:
+            models = []
+        if not isinstance(models, list) or any(not isinstance(m, str) for m in models):
+            raise ConfigError(f"Provider #{i + 1}: models must be a list of strings")
+
         providers.append(
             {
                 "name": entry["name"],
@@ -97,6 +103,7 @@ def validate_providers(raw_providers: list) -> list[dict]:
                 "thinking": thinking,
                 "context_window": context_window,
                 "max_output_tokens": max_output_tokens,
+                "models": models,
             }
         )
 

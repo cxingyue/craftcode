@@ -136,6 +136,7 @@ class _ContentEntry:
     content: str | None = None
     encoding: str | None = None
     size: int = 0
+    url: str = ""
 
 
 def _parse_entries(data: list | dict) -> list[_ContentEntry]:
@@ -150,6 +151,7 @@ def _parse_entries(data: list | dict) -> list[_ContentEntry]:
             content=e.get("content"),
             encoding=e.get("encoding"),
             size=e.get("size", 0),
+            url=e.get("url") or "",
         )
         for e in items
     ]
@@ -190,7 +192,19 @@ async def _fetch_blob(
     if entry.encoding == "base64" and entry.content:
         clean = entry.content.replace("\n", "")
         return base64.b64decode(clean)
-    # 回退到 download_url
+    # 优先走 Contents API 的 raw 媒体类型（与列表接口同一主机，代理/网络受限时更可靠）
+    if entry.url:
+        raw_headers = {
+            "Accept": "application/vnd.github.raw+json",
+            "User-Agent": "craftcode-install-skill",
+        }
+        try:
+            resp = await client.get(entry.url, headers=raw_headers)
+            if resp.status_code == 200:
+                return resp.content
+        except Exception:
+            pass
+    # 回退到 download_url（raw.githubusercontent.com）
     if not entry.download_url:
         raise RuntimeError(f"no download_url for {entry.path}")
     headers = {"User-Agent": "craftcode-install-skill"}

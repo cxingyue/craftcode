@@ -63,6 +63,11 @@ class LoadSkill(Tool):
                 output=f"Error: unknown skill '{params.name}'. Available skills: {available}",
                 is_error=True,
             )
+        if callable(getattr(type(self._loader), "is_disabled", None)) and self._loader.is_disabled(skill.name):
+            return ToolResult(
+                output=f"Error: skill '{skill.name}' is disabled. Enable it in Settings → Skills first.",
+                is_error=True,
+            )
 
         # fork 模式：SOP 正文不进主对话，交给隔离的子 Agent 执行，只把最终结果带回。
         # 这样模型自己加载 skill 和用户敲斜杠命令遵循同一套 mode 语义，声明的隔离

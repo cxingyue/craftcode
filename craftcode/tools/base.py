@@ -22,6 +22,16 @@ ToolCategory = Literal["read", "write", "command"]
 
 
 @dataclass
+class FileChange:
+    """编辑类工具回传的文件变更信息（供远程界面生成「已编辑文件」卡片与 diff 视图）。"""
+
+    path: str
+    old_content: str | None = None   # 修改前内容；None 表示文件原本不存在
+    new_content: str | None = None   # 修改后内容
+    is_new: bool = False             # 是否新建文件
+
+
+@dataclass
 class ToolResult:
     output: str
     is_error: bool = False
@@ -30,6 +40,8 @@ class ToolResult:
     # tool_reference 块，由服务端把 schema 展开进上下文。填了这个字段时
     # output 仍然保留一份人可读的等价文本，供 TUI 和日志展示。
     content_blocks: list[dict[str, Any]] | None = None
+    # 写文件类工具成功执行后填写，远程模式据此统计「本轮编辑了哪些文件」
+    file_change: "FileChange | None" = None
 
 
 class Tool(ABC):
