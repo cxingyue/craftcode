@@ -67,9 +67,9 @@
 CraftCode 分为入口、核心编排、支撑模块、输出与持久化四层。用户在终端或浏览器输入消息后，Agent 主循环组装上下文并流式调用模型；模型返回文本或工具调用，工具经过权限与沙箱检查后执行，结果回填历史进入下一轮，直到模型不再调用工具。全过程以结构化事件实时推送给终端与浏览器，同时落盘到会话文件。
 
 ```mermaid
-flowchart TB
+flowchart LR
     subgraph UI["① 入口层"]
-        direction LR
+        direction TB
         CLI["终端界面<br/>app.py · Textual"]
         WEB["浏览器控制台<br/>remote.py · WebSocket"]
     end
@@ -88,19 +88,21 @@ flowchart TB
     end
 
     subgraph SUPPORT["③ 支撑模块"]
-        direction LR
+        direction TB
         LLM["协议适配 · client.py<br/>Anthropic / OpenAI / 兼容"]
         CTX["上下文与记忆<br/>conversation · compact<br/>memory · rewind"]
         TOOLS["工具系统 · tools/<br/>统一注册表"]
         PERM["权限与沙箱<br/>permissions/ + sandbox/<br/>规则 → 危险检测 → 确认"]
         EXT["扩展能力<br/>mcp/ · skills/ · hooks/<br/>teams/ · worktree/"]
+        TOOLS --> PERM
     end
 
     subgraph OUT["④ 输出与持久化"]
-        direction LR
+        direction TB
         EVT["结构化事件流<br/>stream_text · tool_use<br/>permission_request · loop_complete"]
         VIEW["终端 / 浏览器渲染<br/>对话 · 轨迹 · 原始事件流"]
         SAVE["会话落盘<br/>sessions/*.jsonl<br/>*.events.jsonl"]
+        EVT --> VIEW
     end
 
     CLI -->|"用户消息"| PROMPT
@@ -108,25 +110,19 @@ flowchart TB
     CALL <-->|"请求 / 流式响应"| LLM
     PROMPT <-->|"读写历史"| CTX
     EXEC -->|"每次调用都经过"| TOOLS
-    TOOLS --> PERM
     EXEC -.->|"按需加载"| EXT
-    CORE -->|"实时事件"| EVT
-    EVT --> VIEW
-    VIEW -.->|"WebSocket 推送"| WEB
+    CALL -.->|"实时事件"| EVT
     DONE --> SAVE
-    SAVE -.->|"恢复 / 回放"| CTX
 
     style UI fill:#f5f8ff,stroke:#c6d7f7,color:#1a1a1a
     style CORE fill:#fff6f5,stroke:#f3c9c4,color:#1a1a1a
     style SUPPORT fill:#f4fbf6,stroke:#c9e8d1,color:#1a1a1a
     style OUT fill:#fffaf0,stroke:#f0dfb5,color:#1a1a1a
-
     classDef entry fill:#e8f0fe,stroke:#4285f4,color:#1a1a1a
     classDef core fill:#fce8e6,stroke:#ea4335,color:#1a1a1a
     classDef decision fill:#fff,stroke:#ea4335,color:#1a1a1a
     classDef support fill:#e6f4ea,stroke:#34a853,color:#1a1a1a
     classDef out fill:#fef7e0,stroke:#fbbc04,color:#1a1a1a
-
     class CLI,WEB entry
     class PROMPT,CALL,EXEC,DONE core
     class PARSE decision
